@@ -236,7 +236,11 @@ export async function buildReportPdf(payload: ReportPayload) {
   const completedDate =
     payload.completedDate ?? now.toLocaleDateString("en-US");
   const coverTitle =
-    payload.reportType === "webapp" ? "Web App Pentest" : "External Pentest";
+    payload.reportType === "webapp"
+      ? "Web App Pentest"
+      : payload.reportType === "msp"
+        ? "Pentest+ Assessment"
+        : "External Pentest";
 
   const brand = payload.brand ?? "aip";
 
