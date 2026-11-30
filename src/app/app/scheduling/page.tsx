@@ -29,11 +29,7 @@ import toast from "react-hot-toast";
 
 type PentestType = "web_app" | "external_ip" | "pentest_plus";
 type IntervalPreset =
-  | "weekly"
-  | "biweekly"
-  | "monthly"
-  | "quarterly"
-  | "custom";
+  "weekly" | "biweekly" | "monthly" | "quarterly" | "custom";
 
 const INTERVAL_OPTIONS: {
   value: IntervalPreset;
@@ -69,6 +65,11 @@ function formatDatetime(ts: any): string {
   });
 }
 
+function timestampMs(ts: any): number {
+  if (!ts) return 0;
+  return ts.toDate ? ts.toDate().getTime() : new Date(ts).getTime();
+}
+
 function daysUntil(ts: any): string {
   if (!ts) return "";
   const d = ts.toDate ? ts.toDate() : new Date(ts);
@@ -88,7 +89,8 @@ function RunHistory({ scheduleId }: { scheduleId: string }) {
   if (runs.length === 0)
     return (
       <p className="text-gray-500 text-sm py-3 px-4">
-        No runs yet — first run will execute at the next scheduled date.
+        No runs yet. When the next run is due, it starts at the next daily
+        scheduler pickup (08:00 UTC).
       </p>
     );
 
@@ -155,12 +157,21 @@ function ScheduleCard({
 }) {
   const [expanded, setExpanded] = useState(false);
 
-  const statusColor =
-    schedule.status === "active"
-      ? "text-[#34D399] bg-[#34D399]/10 border-[#34D399]/30"
-      : schedule.status === "paused"
-        ? "text-amber-400 bg-amber-400/10 border-amber-400/30"
-        : "text-gray-500 bg-gray-500/10 border-gray-500/30";
+  const isActive = schedule.status === "active";
+  const isDue = isActive && timestampMs(schedule.nextRunAt) <= Date.now();
+  const statusLabel = isActive
+    ? isDue
+      ? "Due — next pickup"
+      : "Scheduled"
+    : schedule.status;
+
+  const statusColor = isActive
+    ? isDue
+      ? "text-amber-400 bg-amber-400/10 border-amber-400/30"
+      : "text-[#34D399] bg-[#34D399]/10 border-[#34D399]/30"
+    : schedule.status === "paused"
+      ? "text-amber-400 bg-amber-400/10 border-amber-400/30"
+      : "text-gray-500 bg-gray-500/10 border-gray-500/30";
 
   const intervalText =
     schedule.intervalLabel === "weekly"
@@ -208,7 +219,7 @@ function ScheduleCard({
           <span
             className={`flex-shrink-0 px-3 py-1 rounded-full text-xs font-semibold border capitalize ${statusColor}`}
           >
-            {schedule.status}
+            {statusLabel}
           </span>
         </div>
 
@@ -219,13 +230,17 @@ function ScheduleCard({
               Next Run
             </p>
             <p className="text-white text-sm font-semibold">
-              {schedule.status === "active"
-                ? daysUntil(schedule.nextRunAt)
+              {isActive
+                ? isDue
+                  ? "Awaiting pickup"
+                  : daysUntil(schedule.nextRunAt)
                 : "—"}
             </p>
             <p className="text-gray-500 text-[10px] mt-0.5">
-              {schedule.status === "active"
-                ? formatDate(schedule.nextRunAt)
+              {isActive
+                ? isDue
+                  ? "Next daily run 08:00 UTC"
+                  : formatDate(schedule.nextRunAt)
                 : ""}
             </p>
           </div>
