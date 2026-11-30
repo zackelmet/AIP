@@ -1,22 +1,18 @@
 /**
- * Production smoke test — VPS dispatch approval gate (2026-08-10)
+ * Production smoke test — auto-dispatch (2026-11-30)
  *
- * ⚠️ POLICY: This script NEVER sends jobs to the pentest server / burns
- *      OpenRouter tokens unless `--dispatch` is passed explicitly.
- *      Default mode is launch-only: create the pentest, verify it queues as
- *      pending_dispatch, and STOP. Approval is a manual human step.
+ * ⚠️ POLICY: new launches auto-dispatch, so this script burns OpenRouter
+ *      tokens and one credit. It refuses to run unless `--dispatch` is passed.
  *
  * End-to-end against https://ai.affordablepentesting.com:
  *   1. Mints an ID token for the smoke user (custom token -> identitytoolkit)
  *   2. Launches a pentest via POST /api/pentests (deducts 1 credit!)
- *   3. Asserts the pentest doc lands in status=pending_dispatch (NOT dispatching itself)
- *   4. Confirms /api/admin/active-pentests?status=pending_dispatch surfaces it
- *   [--dispatch only] 5. Approves via POST /api/pentests/<id>/dispatch -> running
- *   [--dispatch only] 6. Waits (bounded) for the VPS callback to flip the doc to review
+ *   3. Asserts auto-dispatch moved it to status=running with dispatchedBy=auto
+ *   4. Confirms it is NOT stuck in the admin dispatch-retry queue
+ *   5. Waits (bounded) for the VPS callback to flip the doc to review
  *
  * Usage:
- *   node scripts/smokeTestDispatch.mjs            # launch-only (NO VPS job)
- *   node scripts/smokeTestDispatch.mjs --dispatch # launch + manual-approval equivalent
+ *   node scripts/smokeTestDispatch.mjs --dispatch
  *   node scripts/smokeTestDispatch.mjs --dispatch <minutes>
  *
  * Target defaults to https://ai.affordablepentesting.com (owned/authorized).
@@ -71,7 +67,8 @@ const PENTEST_TYPE = "web_app";
 const WAIT_MINUTES = Number(process.argv[3] || 10);
 
 if (!ALLOW_DISPATCH) {
-  console.log("   POLICY: launch-only mode (no --dispatch). No job will be sent to the pentest server.");
+  console.log("   POLICY: auto-dispatch is live; pass --dispatch to run this live smoke test.");
+  process.exit(0);
 }
 
 let passed = 0, failed = 0;
@@ -150,67 +147,33 @@ async function run() {
     return;
   }
 
-  // 2. Assert pending_dispatch (the gate)
-  console.log("\n2️⃣  Assert doc status = pending_dispatch…");
-  const created = await waitForStatus(pentestId, "pending_dispatch", 2, 1);
-  if (!created) {
+  // 2. Assert auto-dispatch -> running
+  console.log("\n2️⃣  Assert auto-dispatch -> running…");
+  const dispatched = await waitForStatus(pentestId, "running", 2, 1);
+  if (dispatched?.dispatchedAt && dispatched.dispatchedBy === "auto") {
+    pass("status=running, dispatchedBy=auto, dispatchedAt set");
+  } else {
     const d = await db.collection("pentests").doc(pentestId).get();
-    fail(`Did not reach pending_dispatch. Actual: ${JSON.stringify(d.data()?.status)}`);
+    const data = d.data();
+    fail(
+      `not auto-dispatched: status=${JSON.stringify(data?.status)} ` +
+        `dispatchError=${JSON.stringify(data?.dispatchError)}`,
+    );
     return;
   }
-  pass(`status=pending_dispatch (dispatchedBy absent: ${!created.dispatchedBy})`);
 
-  // 3. Admin queue visible
-  console.log("\n3️⃣  Admin queue /api/admin/active-pentests?status=pending_dispatch…");
+  // 3. It must not be stuck in the retry queue
+  console.log("\n3️⃣  Admin dispatch-retry queue…");
   const qRes = await fetch(`${BASE_URL}/api/admin/active-pentests?status=pending_dispatch`, { headers: authHeader });
   const qData = await qRes.json();
-  if (qRes.ok && (qData.pentests || []).some((p) => p.pentestId === pentestId)) {
-    pass("pentest appears in the admin Pending Dispatch window");
+  if (qRes.ok && !(qData.pentests || []).some((p) => p.pentestId === pentestId)) {
+    pass("pentest is not stuck in the dispatch-retry queue");
   } else {
     fail(`queue fetch: HTTP ${qRes.status} ${JSON.stringify(qData).slice(0, 200)}`);
   }
 
-  // 4. STOP unless --dispatch was explicitly passed (policy: never send jobs to
-  // the pentest server / burn tokens without explicit opt-in)
-  if (!ALLOW_DISPATCH) {
-    console.log("\n⏹  Stopping here by policy — pentest awaits manual approval in /admin (Pending Dispatch).");
-    console.log("    To continue: run  node scripts/smokeTestDispatch.mjs --dispatch");
-    console.log("    (or click Approve & Dispatch in the admin Review tab).");
-    console.log(`    Pentest: ${pentestId}`);
-    process.exit(failed > 0 ? 1 : 0);
-  }
-  console.log("\n4️⃣  Approve: POST /api/pentests/" + pentestId + "/dispatch…");
-  const dRes = await fetch(`${BASE_URL}/api/pentests/${pentestId}/dispatch`, {
-    method: "POST",
-    headers: authHeader,
-  });
-  const dData = await dRes.json();
-  if (dRes.ok && dData.status === "running") {
-    pass(`dispatch accepted -> running (VPS: ${VPS_RUNNER_URL || "?"})`);
-  } else {
-    fail(`dispatch: HTTP ${dRes.status}: ${JSON.stringify(dData)}`);
-    return;
-  }
-
-  const dispatched = await waitForStatus(pentestId, "running", 2, 1);
-  if (dispatched?.dispatchedAt) pass("doc updated: status=running, dispatchedAt set");
-  else fail(`doc missing dispatchedAt: ${JSON.stringify(dispatched)}`);
-
-  // 5. Make webhook fired in parallel
-  console.log("\n5️⃣  Make.com webhook (parallel path)…");
-  try {
-    const make = await fetch(String(process.env.MAKE_WEBHOOK_URL), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pentestId, type: PENTEST_TYPE, targetUrl: TARGET }),
-    });
-    pass(`webhook endpoint responds HTTP ${make.status} (joined from local env)`);
-  } catch (e) {
-    fail(`webhook endpoint unreachable: ${e.message}`);
-  }
-
-  // 6. Wait for VPS callback -> review
-  console.log(`\n6️⃣  Waiting up to ${WAIT_MINUTES} min for VPS callback (status -> review)…`);
+  // 4. Wait for VPS callback -> review
+  console.log(`\n4️⃣  Waiting up to ${WAIT_MINUTES} min for VPS callback (status -> review)…`);
   const final = await waitForStatus(pentestId, "review", 15, WAIT_MINUTES);
   if (final) {
     pass(`callback received: status=review, findings=${(final.vulnerabilities || []).length}`);

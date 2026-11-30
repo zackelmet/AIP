@@ -339,6 +339,82 @@ export async function sendPentestLaunchedEmails({
 }
 
 /**
+ * Sent when dispatch did not reach the runner. Never imply that testing has
+ * started — the job is still queued for retry.
+ */
+export async function sendPentestQueuedEmail({
+  userEmail,
+  target,
+  type,
+}: PentestEmailParams): Promise<void> {
+  if (!userEmail) return;
+  if (!getResend()) {
+    console.warn("RESEND_API_KEY not set — skipping queued email");
+    return;
+  }
+
+  const typeLabel = TYPE_LABELS[type] || type;
+  const dashboardUrl = `${SITE_URL}/app/dashboard`;
+  const opts: ShellOptions = {
+    preheader: `We've received your assessment request for ${target}.`,
+    heading: "Your assessment is queued",
+    intro:
+      "We've received your assessment request. Setup is still in progress, and we'll email you as soon as testing starts.",
+    rows: [
+      ["Target", esc(target)],
+      ["Assessment", esc(typeLabel)],
+      ["Status", "Queued for dispatch"],
+    ],
+    cta: { label: "View in dashboard", href: dashboardUrl },
+    closing: `No action is required from you right now. If you have questions, visit our <a href="${SITE_URL}/support" style="color:${COLORS.green};text-decoration:none;font-weight:600;">support page</a>.`,
+    closingText: `No action is required from you right now. If you have questions, visit ${SITE_URL}/support.`,
+  };
+
+  try {
+    await send(
+      userEmail,
+      `${target}: your assessment is queued`,
+      renderEmail(opts),
+      renderText(opts),
+    );
+  } catch (error) {
+    console.error("Queued email failed:", error);
+  }
+}
+
+/** Internal alert when auto-dispatch leaves one or more jobs queued. */
+export async function sendOpsDispatchFailedEmail(opts: {
+  target: string;
+  pentestId: string;
+  reason?: string;
+}): Promise<void> {
+  if (!getResend()) return;
+  const shell: ShellOptions = {
+    preheader: "Auto-dispatch failed and needs a retry.",
+    heading: "Assessment queued — dispatch failed",
+    intro:
+      "One or more assessments were created but the Strix runner did not accept the job. They remain queued for retry.",
+    rows: [
+      ["Target", esc(opts.target)],
+      ["Pentest", esc(opts.pentestId)],
+      ["Reason", esc(opts.reason || "Runner rejected the job")],
+    ],
+    cta: { label: "Retry in admin", href: `${SITE_URL}/admin` },
+    closing: "Retry dispatch from the admin queue after checking the runner.",
+  };
+  try {
+    await send(
+      ADMIN_EMAIL,
+      `[Dispatch failed] ${opts.target} — queued for retry`,
+      renderEmail(shell),
+      renderText(shell),
+    );
+  } catch (error) {
+    console.error("Ops dispatch-failed email failed:", error);
+  }
+}
+
+/**
  * Sent to the client when their completed report is uploaded. Fire-and-forget —
  * never throws, so email failures can't break report delivery.
  */
