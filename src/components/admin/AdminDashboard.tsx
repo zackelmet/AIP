@@ -22,6 +22,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { normalizePentestStatus } from "@/lib/pentests/status";
 import FeedbackWindow from "./FeedbackWindow";
+import RevenueTrendChart from "./RevenueTrendChart";
 
 const showToast = (type: "error" | "success", message: string) => {
   import("react-hot-toast")
@@ -532,10 +533,14 @@ export default function AdminDashboard() {
               color: "text-[#4590e2]",
             },
             {
-              label: "Completed Pentests",
-              value: statsData?.completedPentests?.toLocaleString() || "0",
+              label: `Completed Pentests (${statsData?.completedPentestsYear || new Date().getFullYear()})`,
+              value:
+                statsData?.completedPentestsThisYear?.toLocaleString() || "0",
               icon: faCheckCircle,
               color: "text-green-400",
+              sub: statsData?.completedPentests
+                ? `${statsData.completedPentests.toLocaleString()} all time`
+                : undefined,
             },
             {
               label: `Revenue (${new Date().getFullYear()})`,
@@ -624,17 +629,18 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {analyticsLoading ? (
+            {analyticsLoading && analyticsData === null ? (
               <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
                 <FontAwesomeIcon icon={faSpinner} className="animate-spin" />
                 Loading…
               </div>
             ) : (
               <>
-                {analyticsData?.revenueThisMonthCents != null && (
+                <div className="grid gap-4 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]">
                   <div
                     onClick={() => {
-                      const v = analyticsData.revenueThisMonthCents;
+                      const v = analyticsData?.revenueThisMonthCents;
+                      if (v == null) return;
                       const s = `$${(v / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
                       navigator.clipboard
                         .writeText(s)
@@ -645,26 +651,38 @@ export default function AdminDashboard() {
                         )
                         .catch(() => {});
                     }}
-                    className="rounded-lg border border-white/10 bg-black/20 p-4 cursor-pointer"
+                    className="rounded-xl border border-white/10 bg-white/[0.03] p-4 cursor-pointer"
                     title="Click to copy"
                   >
                     <p className="text-xs uppercase tracking-widest text-[var(--text-muted)]">
                       Revenue
                     </p>
-                    <p className="text-3xl font-black text-[var(--text)] mt-1 flex items-center gap-2 text-green-400">
-                      {analyticsData.revenueUnavailable
-                        ? "n/a"
-                        : `$${(
-                            analyticsData.revenueThisMonthCents / 100
-                          ).toLocaleString("en-US", {
-                            minimumFractionDigits: 2,
-                          })}`}
+                    <p
+                      className={`text-2xl font-black text-green-400 mt-1 flex items-center gap-2 ${
+                        analyticsLoading ? "opacity-50" : ""
+                      }`}
+                    >
+                      {analyticsLoading ? (
+                        <FontAwesomeIcon
+                          icon={faSpinner}
+                          className="animate-spin text-base"
+                        />
+                      ) : analyticsData?.revenueUnavailable ? (
+                        "n/a"
+                      ) : (
+                        `$${(
+                          (analyticsData?.revenueThisMonthCents || 0) / 100
+                        ).toLocaleString("en-US", {
+                          minimumFractionDigits: 2,
+                        })}`
+                      )}
                     </p>
                     <p className="text-xs text-[var(--text-muted)] mt-2">
                       {revMonth}
                     </p>
                   </div>
-                )}
+                  <RevenueTrendChart />
+                </div>
 
                 {revCheckouts && revCheckouts.length > 0 ? (
                   <div

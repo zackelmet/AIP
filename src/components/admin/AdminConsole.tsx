@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -31,6 +31,33 @@ function AdminConsoleInner() {
     ? (raw as TabId)
     : "overview";
 
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadPendingCount = async () => {
+      try {
+        const response = await fetch("/api/admin/active-pentests");
+        const data = await response.json();
+        if (!response.ok || !active) return;
+        const count = (data.pentests || []).filter(
+          (p: any) => p.status === "review" || p.status === "pending_dispatch",
+        ).length;
+        setPendingCount(count);
+      } catch {
+        // Keep the last known badge count on transient errors.
+      }
+    };
+
+    loadPendingCount();
+    const interval = window.setInterval(loadPendingCount, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
   return (
     <div className="max-w-6xl mx-auto p-6 lg:p-8">
       <div className="mb-6">
@@ -57,6 +84,11 @@ function AdminConsoleInner() {
             >
               <FontAwesomeIcon icon={t.icon} className="w-4 h-4" />
               {t.label}
+              {t.id === "review" && pendingCount > 0 && (
+                <span className="ml-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-orange-500/40 bg-orange-500/20 px-1 text-[10px] font-bold leading-none text-orange-300">
+                  {pendingCount}
+                </span>
+              )}
             </Link>
           );
         })}

@@ -19,13 +19,28 @@ export async function GET(request: NextRequest) {
     const usersRef = db.collection("users");
     const pentestsRef = db.collection("pentests");
 
+    const yearStartMs = new Date(now.getFullYear(), 0, 1).getTime();
+    const nextYearStartMs = new Date(now.getFullYear() + 1, 0, 1).getTime();
+
     const [totalUsersSnap, completedPentestsSnap] = await Promise.all([
       usersRef.count().get(),
-      pentestsRef.where("status", "==", "completed").count().get(),
+      pentestsRef.where("status", "==", "completed").get(),
     ]);
 
     const totalUsers = totalUsersSnap.data().count;
-    const completedPentests = completedPentestsSnap.data().count;
+    const completedPentests = completedPentestsSnap.size;
+    const completedPentestsThisYear = completedPentestsSnap.docs.filter(
+      (doc) => {
+        const completedAt = doc.data().completedAt;
+        const ms =
+          typeof completedAt?.toMillis === "function"
+            ? completedAt.toMillis()
+            : completedAt
+              ? new Date(completedAt).getTime()
+              : 0;
+        return ms >= yearStartMs && ms < nextYearStartMs;
+      },
+    ).length;
 
     let revenueYTDCents = 0;
     let revenueCountYTD = 0;
@@ -68,6 +83,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       totalUsers,
       completedPentests,
+      completedPentestsThisYear,
+      completedPentestsYear: now.getFullYear(),
       revenueYTDCents,
       revenueCountYTD,
       revenueUnavailable: !process.env.STRIPE_SECRET_KEY,
