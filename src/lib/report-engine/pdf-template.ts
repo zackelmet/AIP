@@ -70,7 +70,7 @@ const PURPOSE_DEFAULT =
   "This assessment was conducted to identify security issues and assess the risk and impact these vulnerabilities would have on the organization if exploited by a malicious actor.\n\nAP Pentesting ensured the confidentiality, integrity, & availability of the data held within the application was maintained. The discovery of the findings during this assessment did not negatively impact the application's functionality or data integrity in any way.";
 
 const TOOLS_DEFAULT =
-  "The assessment was conducted using a systematic testing methodology combining automated scanning and manual validation techniques. Reconnaissance and discovery phases utilized network scanning, directory enumeration, and service fingerprinting tools to map the attack surface. Vulnerability testing focused on web application security including input validation, authentication mechanisms, and access control verification. All findings were validated through manual proof-of-concept testing to eliminate false positives, with remediation guidance aligned to OWASP and NIST best practices.";
+  "The assessment was conducted using a systematic testing methodology combining automated scanning with targeted validation techniques. Reconnaissance and discovery phases utilized network scanning, directory enumeration, and service fingerprinting tools to map the attack surface. Vulnerability testing focused on web application security including input validation, authentication mechanisms, and access control verification. All findings were validated through proof-of-concept testing to eliminate false positives, with remediation guidance aligned to OWASP and NIST best practices.";
 
 const METHODOLOGY: Array<[string, string]> = [
   [
@@ -1301,7 +1301,7 @@ export async function buildReportPdf(payload: ReportPayload) {
       yTop - 17,
       font,
       10.5,
-      rgb(0.5, 0.86, 0.66),
+      rgb(1, 1, 1),
     );
     impactCols.forEach((c, i) => {
       const cx = x0 + firstW + i * cellW;
