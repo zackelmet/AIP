@@ -636,7 +636,8 @@ export default function AdminDashboard() {
               </div>
             ) : (
               <>
-                <div className="grid gap-4 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]">
+                <div className="grid gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)]">
+                  <RevenueTrendChart />
                   <div
                     onClick={() => {
                       const v = analyticsData?.revenueThisMonthCents;
@@ -681,7 +682,6 @@ export default function AdminDashboard() {
                       {revMonth}
                     </p>
                   </div>
-                  <RevenueTrendChart />
                 </div>
 
                 {revCheckouts && revCheckouts.length > 0 ? (

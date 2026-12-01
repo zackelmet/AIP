@@ -42,6 +42,10 @@ export default function RevenueTrendChart() {
   }, []);
 
   const maxCents = Math.max(...months.map((m) => m.revenueCents), 0);
+  const dollars = (cents: number) =>
+    `$${(cents / 100).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+    })}`;
 
   return (
     <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
@@ -74,11 +78,12 @@ export default function RevenueTrendChart() {
             return (
               <div
                 key={month.month}
-                className="min-w-0 flex-1 flex flex-col items-center justify-end gap-1"
-                title={`${month.label} ${month.year}: $${(
-                  month.revenueCents / 100
-                ).toLocaleString("en-US", { minimumFractionDigits: 2 })}`}
+                className="group relative min-w-0 flex-1 flex flex-col items-center justify-end gap-1"
+                title={`${month.label} ${month.year}: ${dollars(month.revenueCents)}`}
               >
+                <span className="pointer-events-none absolute bottom-full z-10 mb-1 whitespace-nowrap rounded bg-black/85 px-1.5 py-0.5 text-[9px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
+                  {dollars(month.revenueCents)}
+                </span>
                 <div
                   className="w-full rounded-t bg-[#34D399]/80"
                   style={{ height: `${height}px` }}
