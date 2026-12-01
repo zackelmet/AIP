@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { collection, onSnapshot, query, orderBy } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/firebaseClient";
 
@@ -52,6 +52,11 @@ function normalizeTimestamp(value: any) {
 export function useUserSchedules(uid?: string | null) {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const refresh = useCallback(() => {
+    setLoading(true);
+    setRefreshKey((key) => key + 1);
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -112,9 +117,9 @@ export function useUserSchedules(uid?: string | null) {
       isMounted = false;
       window.clearInterval(intervalId);
     };
-  }, [uid]);
+  }, [uid, refreshKey]);
 
-  return { schedules, loading };
+  return { schedules, loading, refresh };
 }
 
 export function useScheduleRuns(scheduleId?: string | null) {

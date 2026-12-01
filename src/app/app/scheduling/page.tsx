@@ -319,9 +319,11 @@ function ScheduleCard({
 export default function SchedulingPage() {
   const { currentUser } = useAuth();
   const { userData, loading: userLoading } = useUserData();
-  const { schedules, loading: schedulesLoading } = useUserSchedules(
-    currentUser?.uid,
-  );
+  const {
+    schedules,
+    loading: schedulesLoading,
+    refresh: refreshSchedules,
+  } = useUserSchedules(currentUser?.uid);
 
   const [showForm, setShowForm] = useState(false);
   const [pentestType, setPentestType] = useState<PentestType | null>(null);
@@ -411,6 +413,7 @@ export default function SchedulingPage() {
       setEndpoints("");
       setAdditionalContext("");
       setHasPermission(false);
+      refreshSchedules();
     } catch (err: any) {
       toast.error(err.message || "Failed to create schedule");
     } finally {
