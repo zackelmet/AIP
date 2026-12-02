@@ -1,33 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { initializeAdmin } from "@/lib/firebase/firebaseAdmin";
+import { verifyAuth } from "@/lib/auth/verifyAuth";
 
 export async function POST(request: NextRequest) {
   try {
     const admin = initializeAdmin();
-    const auth = admin.auth();
     const firestore = admin.firestore();
 
-    // Verify auth
-    const authHeader = request.headers.get("authorization");
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return NextResponse.json(
-        { error: "Unauthorized - No token provided" },
-        { status: 401 }
-      );
+    const authToken = await verifyAuth(request);
+    if (!authToken) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-
-    const token = authHeader.split("Bearer ")[1];
-    let decodedToken;
-    try {
-      decodedToken = await auth.verifyIdToken(token);
-    } catch (error) {
-      return NextResponse.json(
-        { error: "Unauthorized - Invalid token" },
-        { status: 401 }
-      );
-    }
-
-    const userId = decodedToken.uid;
+    const userId = authToken.uid;
     const body = await request.json();
 
     const { type, title, description, target, engagementId, metadata } = body;
@@ -35,7 +19,7 @@ export async function POST(request: NextRequest) {
     if (!type || !title) {
       return NextResponse.json(
         { error: "Missing required fields: type, title" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -60,7 +44,7 @@ export async function POST(request: NextRequest) {
     console.error("Error creating activity log:", error);
     return NextResponse.json(
       { error: error.message || "Internal server error" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -68,30 +52,13 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     const admin = initializeAdmin();
-    const auth = admin.auth();
     const firestore = admin.firestore();
 
-    // Verify auth
-    const authHeader = request.headers.get("authorization");
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return NextResponse.json(
-        { error: "Unauthorized - No token provided" },
-        { status: 401 }
-      );
+    const authToken = await verifyAuth(request);
+    if (!authToken) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-
-    const token = authHeader.split("Bearer ")[1];
-    let decodedToken;
-    try {
-      decodedToken = await auth.verifyIdToken(token);
-    } catch (error) {
-      return NextResponse.json(
-        { error: "Unauthorized - Invalid token" },
-        { status: 401 }
-      );
-    }
-
-    const userId = decodedToken.uid;
+    const userId = authToken.uid;
     const { searchParams } = new URL(request.url);
     const limitParam = searchParams.get("limit") || "50";
     const engagementId = searchParams.get("engagementId");
@@ -122,7 +89,7 @@ export async function GET(request: NextRequest) {
     console.error("Error fetching activity logs:", error);
     return NextResponse.json(
       { error: error.message || "Internal server error" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

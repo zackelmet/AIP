@@ -17,11 +17,21 @@ export async function POST(request: NextRequest) {
     const ip =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       "unknown";
-    const rl = await rateLimitDistributed(`feedback:${ip}`, 10, 60_000);
-    if (!rl.ok) {
+    const [perMin, perHour] = await Promise.all([
+      rateLimitDistributed(`feedback:min:${ip}`, 10, 60_000),
+      rateLimitDistributed(`feedback:hour:${ip}`, 30, 3_600_000),
+    ]);
+    if (!perMin.ok || !perHour.ok) {
       return NextResponse.json(
         { error: "Too many requests" },
-        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(
+              Math.max(perMin.retryAfterSec, perHour.retryAfterSec),
+            ),
+          },
+        },
       );
     }
     const body = await request.json();

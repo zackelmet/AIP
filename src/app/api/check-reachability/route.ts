@@ -3,7 +3,7 @@ import { verifyAuth } from "@/lib/auth/verifyAuth";
 import { checkReachability } from "@/lib/pentests/reachability";
 import { parseTargets } from "@/lib/pentest/targets";
 import { resolveAndValidateTargets } from "@/lib/pentest/targetDns";
-import { rateLimit } from "@/lib/security/rateLimit";
+import { rateLimitDistributed } from "@/lib/security/distributedRateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,11 @@ export async function POST(request: NextRequest) {
 
     // This endpoint is an authenticated network-probe oracle: cap how often a
     // single user can call it.
-    const rl = rateLimit(`reachability:${token.uid}`, 30, 3_600_000);
+    const rl = await rateLimitDistributed(
+      `reachability:${token.uid}`,
+      30,
+      3_600_000,
+    );
     if (!rl.ok) {
       return NextResponse.json(
         { error: "Reachability limit reached. Try again later." },

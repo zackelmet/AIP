@@ -39,11 +39,14 @@ export async function GET(request: NextRequest) {
 
     const [bytes] = await file.download();
     const fileName = pentestDoc.data()?.reportFileName || "report.pdf";
+    const contentType = storagePath.endsWith(".docx")
+      ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      : "application/pdf";
 
     return new NextResponse(new Uint8Array(bytes), {
       status: 200,
       headers: {
-        "Content-Type": "application/pdf",
+        "Content-Type": contentType,
         "Content-Disposition": `inline; filename="${fileName}"`,
       },
     });

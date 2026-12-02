@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { initializeAdmin } from "@/lib/firebase/firebaseAdmin";
 import { CreateScanRequest } from "@/lib/types/scanner";
 import { UserDocument, ScanMetadata } from "@/lib/types/user";
+import { verifyAuth } from "@/lib/auth/verifyAuth";
+import { resolveAndValidateTargets } from "@/lib/pentest/targetDns";
+import { rateLimitDistributed } from "@/lib/security/distributedRateLimit";
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,32 +20,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const auth = admin.auth();
     const firestore = admin.firestore();
 
-    // Get the authorization token
-    const authHeader = request.headers.get("authorization");
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    const authToken = await verifyAuth(request);
+    if (!authToken) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const userId = authToken.uid;
+
+    const rl = await rateLimitDistributed(`scans:${userId}`, 20, 3_600_000);
+    if (!rl.ok) {
       return NextResponse.json(
-        { error: "Unauthorized - No token provided" },
-        { status: 401 },
+        { error: "Scan limit reached. Try again later." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
       );
     }
-
-    const token = authHeader.split("Bearer ")[1];
-
-    // Verify the user token
-    let decodedToken;
-    try {
-      decodedToken = await auth.verifyIdToken(token);
-    } catch (error) {
-      return NextResponse.json(
-        { error: "Unauthorized - Invalid token" },
-        { status: 401 },
-      );
-    }
-
-    const userId = decodedToken.uid;
 
     // Parse the request body
     const body: CreateScanRequest = await request.json();
@@ -135,7 +127,7 @@ export async function POST(request: NextRequest) {
     };
 
     // Normalize all targets
-    const normalizedTargets: string[] = [];
+    let normalizedTargets: string[] = [];
     for (const t of targetArray) {
       const normalized = normalizeTarget(t);
       if (!normalized) {
@@ -148,6 +140,18 @@ export async function POST(request: NextRequest) {
       }
       normalizedTargets.push(normalized);
     }
+
+    const validated = await resolveAndValidateTargets(normalizedTargets);
+    if (validated.targets.length !== normalizedTargets.length) {
+      return NextResponse.json(
+        {
+          error: "Target is not scannable",
+          details: validated.errors,
+        },
+        { status: 400 },
+      );
+    }
+    normalizedTargets = validated.targets;
 
     // Check user's subscription status
     const userDocRef = firestore.collection("users").doc(userId);
@@ -448,32 +452,21 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     const admin = initializeAdmin();
-    const auth = admin.auth();
     const firestore = admin.firestore();
 
-    // Get the authorization token
-    const authHeader = request.headers.get("authorization");
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    const authToken = await verifyAuth(request);
+    if (!authToken) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const userId = authToken.uid;
+
+    const rl = await rateLimitDistributed(`scans:${userId}`, 20, 3_600_000);
+    if (!rl.ok) {
       return NextResponse.json(
-        { error: "Unauthorized - No token provided" },
-        { status: 401 },
+        { error: "Scan limit reached. Try again later." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
       );
     }
-
-    const token = authHeader.split("Bearer ")[1];
-
-    // Verify the user token
-    let decodedToken;
-    try {
-      decodedToken = await auth.verifyIdToken(token);
-    } catch (error) {
-      return NextResponse.json(
-        { error: "Unauthorized - Invalid token" },
-        { status: 401 },
-      );
-    }
-
-    const userId = decodedToken.uid;
 
     // Get user's scans
     const scansSnapshot = await firestore
