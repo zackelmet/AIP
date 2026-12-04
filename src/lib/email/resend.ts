@@ -271,6 +271,7 @@ function reportRejected(
 export interface PentestEmailParams {
   userEmail: string | null;
   target: string;
+  targetOrg?: string | null;
   type: string;
   pentestId: string;
 }
@@ -283,6 +284,7 @@ export interface PentestEmailParams {
 export async function sendPentestLaunchedEmails({
   userEmail,
   target,
+  targetOrg,
   type,
 }: PentestEmailParams): Promise<void> {
   if (!getResend()) {
@@ -291,8 +293,13 @@ export async function sendPentestLaunchedEmails({
   }
 
   const typeLabel = TYPE_LABELS[type] || type;
+  const orgLabel = targetOrg?.trim() || "your organization";
   const dashboardUrl = `${SITE_URL}/app/dashboard`;
-  const rows: Array<[string, string]> = [
+  const customerRows: Array<[string, string]> = [
+    ["Organization", esc(orgLabel)],
+    ["Assessment", esc(typeLabel)],
+  ];
+  const adminRows: Array<[string, string]> = [
     ["Target", esc(target)],
     ["Assessment", esc(typeLabel)],
   ];
@@ -301,11 +308,11 @@ export async function sendPentestLaunchedEmails({
 
   if (userEmail) {
     const clientOpts: ShellOptions = {
-      preheader: `Your assessment of ${target} is underway.`,
-      heading: `We've started testing ${target}`,
+      preheader: `Your assessment is underway.`,
+      heading: `We've started testing ${orgLabel}`,
       intro:
         "Your assessment is underway. You'll get an email the moment your report is ready to download.",
-      rows,
+      rows: customerRows,
       cta: { label: "View in dashboard", href: dashboardUrl },
       closing: `No action is required from you at this stage. If you have questions about scope or timing, visit our <a href="${SITE_URL}/support" style="color:${COLORS.green};text-decoration:none;font-weight:600;">support page</a>.`,
       closingText: `No action is required from you at this stage. If you have questions about scope or timing, visit ${SITE_URL}/support.`,
@@ -313,7 +320,7 @@ export async function sendPentestLaunchedEmails({
     sends.push(
       send(
         userEmail,
-        `We've started testing ${target}`,
+        `We've started testing ${orgLabel}`,
         renderEmail(clientOpts),
         renderText(clientOpts),
       ),
@@ -324,7 +331,7 @@ export async function sendPentestLaunchedEmails({
     preheader: `A new ${typeLabel} assessment was launched.`,
     heading: "New assessment launched",
     intro: "A customer just launched an assessment. Details are below.",
-    rows: [["Client", esc(userEmail || "Unknown")], ...rows],
+    rows: [["Client", esc(userEmail || "Unknown")], ...adminRows],
   };
   sends.push(
     send(
@@ -344,7 +351,7 @@ export async function sendPentestLaunchedEmails({
  */
 export async function sendPentestQueuedEmail({
   userEmail,
-  target,
+  targetOrg,
   type,
 }: PentestEmailParams): Promise<void> {
   if (!userEmail) return;
@@ -354,14 +361,15 @@ export async function sendPentestQueuedEmail({
   }
 
   const typeLabel = TYPE_LABELS[type] || type;
+  const orgLabel = targetOrg?.trim() || "your organization";
   const dashboardUrl = `${SITE_URL}/app/dashboard`;
   const opts: ShellOptions = {
-    preheader: `We've received your assessment request for ${target}.`,
+    preheader: `We've received your assessment request.`,
     heading: "Your assessment is queued",
     intro:
       "We've received your assessment request. Setup is still in progress, and we'll email you as soon as testing starts.",
     rows: [
-      ["Target", esc(target)],
+      ["Organization", esc(orgLabel)],
       ["Assessment", esc(typeLabel)],
       ["Status", "Queued for dispatch"],
     ],
@@ -373,7 +381,7 @@ export async function sendPentestQueuedEmail({
   try {
     await send(
       userEmail,
-      `${target}: your assessment is queued`,
+      `${orgLabel}: your assessment is queued`,
       renderEmail(opts),
       renderText(opts),
     );
@@ -420,7 +428,7 @@ export async function sendOpsDispatchFailedEmail(opts: {
  */
 export async function sendPentestReportReadyEmail({
   userEmail,
-  target,
+  targetOrg,
   type,
 }: PentestEmailParams): Promise<void> {
   if (!userEmail) {
@@ -433,11 +441,12 @@ export async function sendPentestReportReadyEmail({
   }
 
   const typeLabel = TYPE_LABELS[type] || type;
+  const orgLabel = targetOrg?.trim() || "your organization";
   const site = SITE_URL;
   const dashboardUrl = `${site}/app/dashboard`;
   const rateUsUrl = `${site}/rate-us?${new URLSearchParams({
     e: userEmail,
-    t: target,
+    t: orgLabel,
     ty: type,
   }).toString()}`;
 
@@ -445,9 +454,9 @@ export async function sendPentestReportReadyEmail({
     preheader:
       "Your report has passed quality review and is ready to download.",
     heading: "Your report is ready",
-    intro: `The assessment of ${esc(target)} is complete and has passed our quality review. Sign in to review the findings and download the full report.`,
+    intro: `The security assessment for ${esc(orgLabel)} is complete and has passed our quality review. Sign in to review the findings and download the full report.`,
     rows: [
-      ["Target", esc(target)],
+      ["Organization", esc(orgLabel)],
       ["Assessment", esc(typeLabel)],
       ["Status", "Reviewed and ready"],
     ],
@@ -466,7 +475,7 @@ export async function sendPentestReportReadyEmail({
   try {
     await send(
       userEmail,
-      `${target}: your security report is ready`,
+      `${orgLabel}: your security report is ready`,
       renderEmail(reportOpts),
       renderText(reportOpts),
     );

@@ -139,6 +139,7 @@ async function handle(request: NextRequest) {
           await sendPentestReportReadyEmail({
             userEmail: ownerEmail,
             target: claimed.targetUrl || claimed.target || "your target",
+            targetOrg: claimed.targetOrg || null,
             type: claimed.type || "",
             pentestId: item.id,
           });

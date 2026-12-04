@@ -126,6 +126,7 @@ export async function POST(request: NextRequest) {
     await sendPentestReportReadyEmail({
       userEmail: clientEmail,
       target: pentestData?.targetUrl || "your target",
+      targetOrg: pentestData?.targetOrg || null,
       type: pentestData?.type || "",
       pentestId,
     });

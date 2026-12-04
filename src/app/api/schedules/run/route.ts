@@ -203,6 +203,7 @@ async function runDueSchedules(): Promise<{
         await sendPentestLaunchedEmails({
           userEmail: (userSnap.data()?.email as string) || null,
           target: targets.join(", "),
+          targetOrg: schedule.targetOrg || null,
           type: schedule.type,
           pentestId: launchedIds[0],
         }).catch((e) => console.error("scheduled launch email failed:", e));
